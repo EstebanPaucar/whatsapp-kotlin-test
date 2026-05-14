@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Mensajería con Kotlin</title>
+  <style>
+    :root{
+      --kotlin-main: #7F52FF;
+      --kotlin-dark: #4A27B0;
+      --bg:#f4f8fb;
+      --card:#ffffff;
+      --text:#102027;
+      --muted:#607d8b;
+      --line:#d9e6ec;
+      --green:#16a34a;
+      --red:#ef4444;
+    }
+    *{box-sizing:border-box}
+    body{ margin:0; font-family:Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
+    header{ background:linear-gradient(135deg, var(--kotlin-main), #E65A8D, #F88909); padding:24px 34px; color:white; display:flex; align-items:center; gap:20px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
+    .logo{ width:72px; height:72px; border-radius:22px; background:white; color:var(--kotlin-dark); display:grid; place-items:center; font-size:30px; font-weight:900; box-shadow:0 8px 18px rgba(0,0,0,.18); }
+    header h1{ margin:0; font-size:34px; }
+    .container{ display:grid; grid-template-columns:1fr 360px 420px; gap:18px; padding:22px; }
+    .card{ background:var(--card); border:1px solid var(--line); border-radius:22px; padding:18px; box-shadow:0 10px 28px rgba(74,39,176,.08); }
+    .card h2{ margin-top:0; color:var(--kotlin-dark); }
+    .map{ height:620px; position:relative; overflow:hidden; background: radial-gradient(circle at 20% 20%, rgba(127,82,255,.18), transparent 25%), radial-gradient(circle at 80% 70%, rgba(248,137,9,.12), transparent 30%), #f2effc; border:2px solid #e1d8fa; border-radius:18px; }
+    .dot{ position:absolute; width:8px; height:8px; border-radius:50%; background:var(--kotlin-main); box-shadow:0 0 10px var(--kotlin-main); }
+    .bubble{ position:absolute; background:white; border:1px solid #d1c4f5; color:var(--kotlin-dark); padding:8px 10px; border-radius:14px; font-size:12px; animation:up 2.2s forwards; box-shadow:0 10px 24px rgba(127,82,255,.18); }
+    @keyframes up{ from{opacity:0;transform:translateY(20px)} 20%{opacity:1} to{opacity:0;transform:translateY(-70px)} }
+    .metric{ background:#f6f4fc; border:1px solid #e1d8fa; padding:14px; border-radius:16px; margin-bottom:10px; font-weight:700; }
+    .value{ font-size:28px; font-weight:900; color:var(--kotlin-dark); margin-top:4px; }
+    button{ padding:12px 16px; border:0; border-radius:12px; font-weight:800; cursor:pointer; margin-right:8px; margin-top:8px; }
+    .start{ background:var(--kotlin-main); color:white; }
+    .stop{ background:var(--red); color:white; }
+    .user{ background:#fcfbfd; border:2px solid var(--line); padding:13px; border-radius:14px; margin-bottom:9px; cursor:pointer; }
+    .user:hover, .user.active{ border-color:var(--kotlin-main); background:#f2effc; }
+    .message{ background:#f2effc; border-left:6px solid var(--kotlin-main); padding:13px; border-radius:14px; margin-bottom:10px; }
+    small{ color:var(--muted); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo">Kt</div>
+  <div><h1>Mensajería con Kotlin</h1></div>
+</header>
+<div class="container">
+  <div class="card">
+    <h2>Conexiones en vivo (Corrutinas)</h2>
+    <div class="map" id="map"></div>
+  </div>
+  <div class="card">
+    <h2>Métricas Kotlin</h2>
+    <div class="metric">Hilos del SO (Threads)<div class="value" id="threads">0</div></div>
+    <div class="metric">RAM USADA<div class="value" id="ram">0</div></div>
+    <div class="metric">Enviados<div class="value" id="sent">0</div></div>
+    <div class="metric">Entregados<div class="value" id="delivered">0</div></div>
+    <button class="start" onclick="start()">Iniciar</button>
+    <button class="stop" onclick="stop()">Detener</button>
+    <h2>Usuarios</h2>
+    <div id="users"></div>
+  </div>
+  <div class="card">
+    <h2 id="inboxTitle">Buzón de mensajes</h2>
+    <p><small>Selecciona un usuario para ver los mensajes recibidos a través del Channel.</small></p>
+    <div id="inbox"></div>
+  </div>
+</div>
+<script>
+  let selectedUserId = null;
+  let usersCache = [];
+  async function start(){ await fetch("/api/start"); }
+  async function stop(){ await fetch("/api/stop"); }
+  async function loadMetrics(){
+    const res = await fetch("/api/metrics");
+    const data = await res.json();
+    usersCache = data.users || [];
+    document.getElementById("threads").textContent = data.threads;
+    document.getElementById("ram").textContent = data.realRAMMB;
+    document.getElementById("sent").textContent = data.totalSent;
+    document.getElementById("delivered").textContent = data.delivered;
+    renderUsers(data.users || []);
+    renderMap(data.users || []);
+    if(selectedUserId !== null) loadInbox(selectedUserId);
+  }
+  function renderUsers(users){
+    const box = document.getElementById("users");
+    box.innerHTML = "";
+    users.forEach(u => {
+      const div = document.createElement("div");
+      div.className = "user" + (u.id === selectedUserId ? " active" : "");
+      div.onclick = () => {
+        selectedUserId = u.id;
+        document.getElementById("inboxTitle").textContent = "Buzón de " + u.name;
+        loadInbox(u.id);
+        renderUsers(usersCache);
+      };
+      div.innerHTML = "<strong>" + u.name + "</strong><br><small>Enviados: " + u.sent + " | Recibidos: " + u.received + "</small>";
+      box.appendChild(div);
+    });
+  }
+  function renderMap(users){
+    const map = document.getElementById("map");
+    map.innerHTML = "";
+    users.forEach(u => {
+      const dot = document.createElement("div");
+      dot.className = "dot";
+      dot.style.left = (8 + Math.random() * 84) + "%";
+      dot.style.top = (8 + Math.random() * 84) + "%";
+      map.appendChild(dot);
+    });
+    for(let i = 0; i < 6; i++){
+      const u = users[Math.floor(Math.random() * users.length)];
+      if(!u) return;
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.style.left = (8 + Math.random() * 70) + "%";
+      bubble.style.top = (20 + Math.random() * 60) + "%";
+      bubble.innerHTML = "<strong>" + u.name + "</strong><br>mensaje enviado";
+      map.appendChild(bubble);
+    }
+  }
+  async function loadInbox(id){
+    const res = await fetch("/api/inbox?id=" + id);
+    const messages = await res.json();
+    const inbox = document.getElementById("inbox");
+    inbox.innerHTML = "";
+    if(messages.length === 0){
+      inbox.innerHTML = "<p><small>Este usuario aún no recibió mensajes.</small></p>";
+      return;
+    }
+    messages.forEach(m => {
+      const div = document.createElement("div");
+      div.className = "message";
+      div.innerHTML = "<small>" + m.time + "</small><br><strong>De:</strong> " + m.from + "<br><strong>Para:</strong> " + m.to + "<br>" + m.text + "<br><small>Estado: " + m.status + "</small>";
+      inbox.appendChild(div);
+    });
+  }
+  setInterval(loadMetrics, 900);
+  loadMetrics();
+</script>
+</body>
+</html>
